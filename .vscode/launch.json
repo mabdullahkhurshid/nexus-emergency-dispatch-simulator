@@ -1,0 +1,30 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "NEXUS: run the app",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "nexus",
+            "env": {"PYTHONPATH": "${workspaceFolder}/src"},
+            "justMyCode": true
+        },
+        {
+            "name": "NEXUS: debug one dispatch scenario (no GUI)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/tools/debug_scenario.py",
+            "env": {"PYTHONPATH": "${workspaceFolder}/src"},
+            "justMyCode": true
+        },
+        {
+            "name": "NEXUS: debug current test file",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": ["${file}", "-q"],
+            "env": {"PYTHONPATH": "${workspaceFolder}/src"},
+            "justMyCode": false
+        }
+    ]
+}

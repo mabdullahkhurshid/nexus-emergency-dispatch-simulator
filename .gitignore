@@ -13,3 +13,4 @@ dist/
 *.db
 *.log
 cache/
+node_modules/

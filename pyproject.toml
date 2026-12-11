@@ -59,6 +59,8 @@ ignore = ["D105", "D107", "D203", "D213", "UP046", "UP047"]
 "tests/**" = ["D"]
 "benchmarks/**" = ["D"]
 "tools/**" = ["D"]
+# Report prose is kept as one string per paragraph so it can be edited as text.
+"tools/build_reports.py" = ["D", "E501"]
 # Qt's own naming convention: signals are camelCase (roadClicked) and overridden
 # event handlers keep Qt's names (mousePressEvent). See CODING_STANDARDS.md.
 "src/nexus/ui/**" = ["N802", "N815"]
