@@ -24,3 +24,16 @@ Decisions, challenges and rejected alternatives, recorded phase by phase as the 
 - **Verification:** 200 random graphs, including one-way streets, compared against NetworkX; the heuristic's admissibility is checked against true travel times; property-based tests check path validity.
 - **Coding-standard decisions:** `itertools.pairwise` replaces `zip(path, path[1:])` (clearer, and satisfies ruff B905). `math.hypot` replaces `** 0.5` (clearer, and mypy can type it).
 - **Gate:** 263 tests pass · ruff clean · mypy strict clean.
+
+## Phase 3: Simulation engine and V1 baseline (11 Dec 2026)
+- **Discrete-event engine.** The clock jumps to the next event instead of ticking every second. Events are incident reported, unit arrived, service complete, unit returned, road closed and road reopened, held in our heap keyed by time with insertion order as the tie-break.
+- **Design decision: dispatch once per instant, not once per event.** Every event at the same timestamp is handled first, then one dispatch round runs. Without this, eight simultaneous emergencies would be dispatched one by one, and no strategy could plan them together (needed for the Hungarian version).
+- **Stale events.** Each unit has a `trip_id`. When a trip changes (re-route, new job), its old arrival event stays in the queue but is ignored because its `trip_id` no longer matches. This is simpler and cheaper than deleting events from the heap.
+- **Moving units can be dispatched.** A unit's position is the next junction on its route plus the time left to reach it, found by binary search over its arrival times. A unit heading home can be sent straight to a new incident.
+- **Road closures.** Every moving unit whose route *ahead* uses the closed road is re-planned with A* from its next junction. If no route exists, the job goes back to the queue. If no unit of that type can reach the incident at all, the request is marked unreachable, and it's re-queued if the road reopens.
+- **Observer pattern.** The engine has no GUI code. It publishes log entries to `listeners`, and the GUI will subscribe to them.
+- **V1 baseline (`FifoNearest`):** a first-in-first-out queue, with the nearest unit chosen by straight-line distance at an assumed 40 km/h.
+- **Seven scenarios** (standard + the six stress tests), each buildable on any city. The incident stream is generated up front from a seed, so every strategy faces identical emergencies.
+- **Smoke-run observation (V1, seed 2026):** the straight-line estimate was off by 96–259 s on average versus the real road travel time. That's the weakness V3 will address. The shortage scenario at 22 calls/h saturated the system (P95 169 min), so its rate was lowered to 16/h to stay demanding but meaningful.
+- **mypy finding:** a redundant `route = ()` reset before starting a return trip made mypy treat the route as permanently empty. The redundant line was removed, rather than silencing the checker.
+- **Gate:** 288 tests pass · ruff clean · mypy strict clean.

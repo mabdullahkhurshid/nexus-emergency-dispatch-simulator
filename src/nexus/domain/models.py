@@ -197,6 +197,7 @@ class Request:
     dispatched_at: float | None = None
     arrived_at: float | None = None
     completed_at: float | None = None
+    eta_estimate_s: float | None = None  # what the strategy expected at dispatch
 
     @property
     def id(self) -> str:
