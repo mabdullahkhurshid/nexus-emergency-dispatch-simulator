@@ -148,11 +148,11 @@ class Road:
     length_m: float
     road_class: RoadClass
     name: str = ""
+    # Worked out once here: searches read it millions of times (found by profiling, E5).
+    free_flow_time_s: float = field(init=False, repr=False, compare=False)
 
-    @property
-    def free_flow_time_s(self) -> float:
-        """Travel time with no congestion."""
-        return self.length_m / self.road_class.speed_mps
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "free_flow_time_s", self.length_m / self.road_class.speed_mps)
 
 
 @dataclass(frozen=True, slots=True)

@@ -40,6 +40,7 @@ class DispatchStats:
     explored_nodes: int = 0
     rounds: int = 0
     compute_s: float = 0.0
+    cache_hits: int = 0  # searches answered from the cache (V5/V6)
 
 
 @dataclass
@@ -283,6 +284,31 @@ class HungarianDispatch(DispatchStrategy):
     )
     aging_threshold_s: float | None = config.AGING_THRESHOLD_S
     max_batch = 40  # most urgent requests considered per round (bounds the O(n^3) cost)
+    cache_limit = 256  # backwards searches kept (one per incident junction and band)
+
+    def __init__(self) -> None:
+        self._cache: dict[tuple[int, int, int], tuple[dict[int, float], dict[int, int]]] = {}
+
+    def _times_to(
+        self, ctx: DispatchContext, goal: int
+    ) -> tuple[dict[int, float], dict[int, int]]:
+        """Backwards search to ``goal``, reused while the roads and congestion band are unchanged.
+
+        Travel times depend only on the goal, which roads are open and the time-of-day
+        band, so a waiting incident does not need a new search every round (E5).
+        """
+        key = (goal, ctx.network.band_at(ctx.now), ctx.network.version)
+        cached = self._cache.get(key)
+        if cached is not None:
+            ctx.stats.cache_hits += 1
+            return cached
+        if len(self._cache) >= self.cache_limit:
+            self._cache.clear()
+        result = routing.travel_times_to(ctx.network, goal, ctx.now)
+        ctx.stats.searches += 1
+        ctx.stats.explored_nodes += len(result[0])
+        self._cache[key] = result
+        return result
 
     def allocate(
         self, pending: list[Request], units: list[Unit], ctx: DispatchContext
@@ -292,11 +318,7 @@ class HungarianDispatch(DispatchStrategy):
         searches: dict[int, tuple[dict[int, float], dict[int, int]]] = {}
         for request in batch:
             if request.node not in searches:
-                searches[request.node] = routing.travel_times_to(
-                    ctx.network, request.node, ctx.now
-                )
-                ctx.stats.searches += 1
-                ctx.stats.explored_nodes += len(searches[request.node][0])
+                searches[request.node] = self._times_to(ctx, request.node)
 
         origins = [ctx.origin(unit) for unit in units]
         weights = [request_weight(r, ctx.now, self.aging_threshold_s) for r in batch]

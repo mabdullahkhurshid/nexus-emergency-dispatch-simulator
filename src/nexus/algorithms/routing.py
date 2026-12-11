@@ -163,6 +163,7 @@ def _best_first(
     settled: set[int] = set()
     open_set: BinaryHeap[int] = BinaryHeap()
     open_set.push(source, h(source))
+    factors = network.time_factors(depart_s)  # one lookup per search, not per road
 
     while open_set:
         current, _ = open_set.pop()
@@ -175,7 +176,7 @@ def _best_first(
         for nxt, road in network.neighbours(current):
             if nxt in settled:
                 continue
-            weight = network.travel_time(road, depart_s)
+            weight = road.free_flow_time_s * factors[road.road_class]
             if weight < 0:
                 raise ValueError("Negative travel time - Dijkstra/A* require weights >= 0")
             candidate = g[current] + weight
@@ -256,13 +257,14 @@ def travel_times_to(
     settled: set[int] = set()
     heap: BinaryHeap[int] = BinaryHeap()
     heap.push(goal, 0.0)
+    factors = network.time_factors(depart_s)
     while heap:
         current, _ = heap.pop()
         settled.add(current)
         for prev, road in network.predecessors(current):
             if prev in settled:
                 continue
-            candidate = time[current] + network.travel_time(road, depart_s)
+            candidate = time[current] + road.free_flow_time_s * factors[road.road_class]
             if candidate < time.get(prev, float("inf")):
                 time[prev] = candidate
                 next_hop[prev] = current

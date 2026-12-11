@@ -1,0 +1,10 @@
+# Development, testing and packaging (includes the runtime requirements)
+-r requirements.txt
+networkx
+pytest
+pytest-qt
+pytest-cov
+hypothesis
+ruff
+mypy
+pyinstaller

@@ -113,6 +113,7 @@ class SimulationEngine:
         self._busy_since: dict[str, float] = {}
         self._explained_waiting: set[str] = set()
         self._reach_cache: dict[int, set[int]] = {}
+        self._standby_allowed: tuple[int, set[int]] | None = None  # (network version, nodes)
         self._next_manual = len(incidents) + 1
         self._seed = seed
 
@@ -375,10 +376,7 @@ class SimulationEngine:
             return
         if len(self._events) > 0:  # keep re-planning while anything else is still to happen
             self._events.schedule(Event(self.now + interval, EventKind.REPOSITION))
-        allowed = set(self.network.nodes)  # standby points every station can reach, and back
-        for node in {s.node for s in self.network.stations}:
-            allowed &= routing.reachable_from(self.network, node)
-            allowed &= routing.reaching(self.network, node)
+        allowed = self._standby_candidates()
         plan = preposition.plan_standby(
             self.network,
             self.units.values(),
@@ -402,6 +400,17 @@ class SimulationEngine:
                 f"{moved} idle unit(s) moved to standby points near recent incident clusters",
             )
             self.dispatch_needed = True
+
+    def _standby_candidates(self) -> set[int]:
+        """Junctions every station can reach and return from (recomputed if roads change)."""
+        version = self.network.version
+        if self._standby_allowed is None or self._standby_allowed[0] != version:
+            allowed = set(self.network.nodes)
+            for node in {s.node for s in self.network.stations}:
+                allowed &= routing.reachable_from(self.network, node)
+                allowed &= routing.reaching(self.network, node)
+            self._standby_allowed = (version, allowed)
+        return self._standby_allowed[1]
 
     # ================================================================ dispatch
     def _dispatch(self) -> None:

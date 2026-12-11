@@ -31,6 +31,13 @@ def congestion_factor(hour_of_day: float, road_class: RoadClass) -> float:
     return 1.0 + (band - 1.0) * sensitivity
 
 
+# Multiplier for every (band, road class), worked out once at import (E5 optimisation).
+_FACTOR_TABLE: tuple[dict[RoadClass, float], ...] = tuple(
+    {cls: 1.0 + (band - 1.0) * config.CONGESTION_SENSITIVITY[cls.value] for cls in RoadClass}
+    for band in _BAND_FACTORS
+)
+
+
 class RoadNetwork:
     """A city road graph with stations, closures and time-dependent travel times."""
 
@@ -45,6 +52,8 @@ class RoadNetwork:
         self.sectors: tuple[int, int] = (4, 4)  # grid used to label sectors 01-16
         self._bounds: tuple[float, float, float, float] | None = None
         self.attribution = ""  # data licence notice, e.g. for OpenStreetMap
+        # Goes up whenever roads change, so cached route searches know they are stale.
+        self.version = 0
 
     # -------------------------------------------------------------- building
     def add_node(self, node_id: int, x: float, y: float) -> Node:
@@ -72,6 +81,7 @@ class RoadNetwork:
         if length_m <= 0 or not math.isfinite(length_m):
             raise ValidationError(f"Road {u}->{v} has invalid length {length_m!r}")
         directions = [(u, v)] if oneway else [(u, v), (v, u)]
+        self.version += 1
         for a, b in directions:
             road = Road(a, b, length_m, road_class, name)
             self._out[a][b] = road
@@ -81,6 +91,7 @@ class RoadNetwork:
         """Delete the road between ``u`` and ``v`` (both directions) permanently."""
         if not (self.has_road(u, v) or self.has_road(v, u)):
             raise UnknownRoadError(f"No road between {u} and {v}")
+        self.version += 1
         for a, b in ((u, v), (v, u)):
             self._out[a].pop(b, None)
             self._in[b].pop(a, None)
@@ -103,6 +114,7 @@ class RoadNetwork:
         twin.stations = list(self.stations)
         twin.sectors = self.sectors
         twin.attribution = self.attribution
+        twin.version = self.version
         return twin
 
     # -------------------------------------------------------------- queries
@@ -146,9 +158,17 @@ class RoadNetwork:
         """Convert simulation seconds to an hour of the day."""
         return (self.start_hour + sim_time_s / 3600.0) % 24.0
 
+    def band_at(self, sim_time_s: float) -> int:
+        """Index of the congestion band in force at ``sim_time_s``."""
+        return floor_index(_BAND_STARTS, self.hour_at(sim_time_s))
+
+    def time_factors(self, sim_time_s: float) -> dict[RoadClass, float]:
+        """Congestion multiplier per road class at ``sim_time_s`` (look up once per search)."""
+        return _FACTOR_TABLE[self.band_at(sim_time_s)]
+
     def travel_time(self, road: Road, sim_time_s: float = 0.0) -> float:
         """Travel time in seconds along ``road`` when starting at ``sim_time_s``."""
-        return road.free_flow_time_s * congestion_factor(self.hour_at(sim_time_s), road.road_class)
+        return road.free_flow_time_s * _FACTOR_TABLE[self.band_at(sim_time_s)][road.road_class]
 
     def distance(self, a: int, b: int) -> float:
         """Straight-line distance between two junctions in metres."""
@@ -193,6 +213,8 @@ class RoadNetwork:
             if self.has_road(a, b) and (a, b) not in self._closed:
                 self._closed.add((a, b))
                 closed.append((a, b))
+        if closed:
+            self.version += 1
         return closed
 
     def reopen_road(self, u: int, v: int) -> list[tuple[int, int]]:
@@ -202,6 +224,8 @@ class RoadNetwork:
         reopened = [(a, b) for a, b in ((u, v), (v, u)) if (a, b) in self._closed]
         for seg in reopened:
             self._closed.discard(seg)
+        if reopened:
+            self.version += 1
         return reopened
 
     def is_open(self, u: int, v: int) -> bool:

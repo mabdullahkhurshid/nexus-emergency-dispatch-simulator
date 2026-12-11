@@ -79,7 +79,7 @@ SCENARIOS: dict[str, Scenario] = {
             "repeated",
             "Repeated simulation events",
             "Evaluate stability and consistency",
-            72 * HOUR,
+            120 * HOUR,  # five days: over 10,000 events (SCN-06)
             18.0,
         ),
     ]
