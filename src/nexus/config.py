@@ -54,6 +54,16 @@ INCIDENT_REQUIREMENTS: Final[dict[str, tuple[str, ...]]] = {
     "crime": ("police",),
 }
 
+#: The unit type whose arrival counts as the incident's response (first responder).
+PRIMARY_UNIT: Final[dict[str, str]] = {
+    "medical": "ambulance",
+    "fire": "fire_engine",
+    "traffic": "ambulance",
+    "crime": "police",
+}
+#: Hungarian: weight multiplier for support (non-primary) requests - fix for D-002.
+SUPPORT_WEIGHT_FACTOR: Final[float] = 0.5
+
 #: Mean on-scene service time by incident type, seconds.
 SERVICE_TIME_MEAN_S: Final[dict[str, float]] = {
     "medical": 12 * 60.0,

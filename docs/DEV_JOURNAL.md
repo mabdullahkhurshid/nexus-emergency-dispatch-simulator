@@ -55,3 +55,16 @@ Decisions, challenges and rejected alternatives, recorded phase by phase as the 
 - Same as V3, but every travel time is found with A* (heuristic: straight-line distance ÷ top speed).
 - **Measured (seed 2026, `standard`):** decisions and response times were **identical** to V3 (A* is optimal because the heuristic is admissible). Junctions explored **36,013 → 21,838 (−39%)**, compute **251 → 171 ms (−32%)**. On `shortage`: explored 12,069 → 7,046 (−42%).
 - **Lesson:** A* doesn't improve *what* is decided, only how cheaply. The number of searches is still units × requests, which the Hungarian version reduces by searching once per incident.
+
+### V5: Hungarian global assignment + aging (`HungarianDispatch`)
+- Every waiting request (up to the 40 most urgent) and every available unit is put into one cost matrix: weight × ETA, where the weight grows with severity. The Hungarian algorithm finds the minimum total. Requests that can't be served this round are handled with "unserved" dummy columns priced at weight × 1 h, so the least important ones are left waiting.
+- **ETAs come from one *backwards* Dijkstra per incident** (`travel_times_to`) instead of one search per unit.
+- **The first measurement was disappointing.** V5 was worse than V4 in two scenarios. Investigating it, rather than tuning blindly, found two real logic defects:
+  - **D-002, cost model vs measure mismatch.** A support unit for an incident that already had a unit coming was weighted like a first responder. Fix: each incident type has a primary unit type, and support requests count at half weight.
+  - **D-003, aging overshoot.** Old low-severity calls were promoted all the way to Critical. Fix: aging stops at High.
+  - Both have regression tests that failed before the fix.
+- **Measured after the fixes (seed 2026):**
+  - `shortage`: critical mean **10.9 → 9.3 min**, critical P95 **26.6 → 17.9 min**, overall P95 **60.3 → 53.7 min**, low-severity wait **45.3 → 25.0 min**. Aging and optimal assignment together reduced starvation *and* improved critical response.
+  - `simultaneous`: mean **12.7 → 11.8 min**, P95 **29.2 → 25.9 min**.
+  - `standard` / `closures`: identical outcomes to V4, with dispatch compute down from 163 → 60 ms (one backwards search per incident instead of one per unit).
+- **Open issue for profiling (Phase 9):** in `shortage`, compute is about 1 s per run versus 55 ms for V4, because every round re-runs the backwards search for every waiting request.

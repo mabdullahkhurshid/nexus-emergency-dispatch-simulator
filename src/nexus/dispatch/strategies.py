@@ -9,6 +9,7 @@ V1  FifoNearest       first-come-first-served, nearest unit by straight line
 V2  PriorityNearest   most severe first (binary heap), nearest by straight line
 V3  PriorityDijkstra  most severe first, quickest unit by real road travel time
 V4  PriorityAStar     as V3, but each travel time is found with A* (less search work)
+V5  HungarianDispatch plans all waiting requests together (Hungarian algorithm) + aging
 """
 
 from __future__ import annotations
@@ -21,10 +22,11 @@ from typing import Any, ClassVar
 
 from nexus import config
 from nexus.algorithms import routing
+from nexus.algorithms.assignment import greedy_assignment, solve_with_unserved
 from nexus.algorithms.priority_queue import BinaryHeap, FifoQueue
 from nexus.algorithms.routing import RouteResult
 from nexus.dispatch import explain
-from nexus.domain.models import Decision, Request, Unit
+from nexus.domain.models import Decision, Request, Severity, Unit
 from nexus.domain.network import RoadNetwork
 
 RequestQueue = BinaryHeap[str] | FifoQueue[str]
@@ -261,11 +263,116 @@ class PriorityAStar(GreedyStrategy):
         return network_eta(routing.astar, unit, request, ctx)
 
 
+class HungarianDispatch(DispatchStrategy):
+    """V5: assign all waiting requests at once with the Hungarian algorithm, plus aging.
+
+    Cost of sending unit *j* to request *i* = weight(i) x ETA(i, j), where the
+    weight grows with severity and is halved for support units, so minutes
+    matter most for critical first responders. ETAs come from one *backwards*
+    Dijkstra per incident (``routing.travel_times_to``): one search gives every
+    unit's travel time, instead of one search per unit as in V3/V4.
+    """
+
+    key = "v5"
+    version = "V5"
+    label = "Hungarian global assignment + aging"
+    description = (
+        "All waiting requests and available units are matched together so the total "
+        "severity-weighted response time is minimal (Hungarian algorithm). Waiting "
+        "requests are promoted one severity level every 10 minutes (aging)."
+    )
+    aging_threshold_s: float | None = config.AGING_THRESHOLD_S
+    max_batch = 40  # most urgent requests considered per round (bounds the O(n^3) cost)
+
+    def allocate(
+        self, pending: list[Request], units: list[Unit], ctx: DispatchContext
+    ) -> AllocationResult:
+        """Build the cost matrix, solve it optimally and explain each choice."""
+        batch = pending[: self.max_batch]
+        searches: dict[int, tuple[dict[int, float], dict[int, int]]] = {}
+        for request in batch:
+            if request.node not in searches:
+                searches[request.node] = routing.travel_times_to(
+                    ctx.network, request.node, ctx.now
+                )
+                ctx.stats.searches += 1
+                ctx.stats.explored_nodes += len(searches[request.node][0])
+
+        origins = [ctx.origin(unit) for unit in units]
+        weights = [request_weight(r, ctx.now, self.aging_threshold_s) for r in batch]
+        eta = [[math.inf] * len(units) for _ in batch]
+        cost = [[config.INELIGIBLE_COST] * len(units) for _ in batch]
+        for i, request in enumerate(batch):
+            times = searches[request.node][0]
+            for j, unit in enumerate(units):
+                node, extra = origins[j]
+                if unit.type == request.unit_type and node in times:
+                    eta[i][j] = times[node] + extra
+                    cost[i][j] = weights[i] * eta[i][j]
+
+        unserved = [w * config.UNSERVED_PENALTY_S for w in weights]
+        plan = solve_with_unserved(cost, unserved)
+        saving = _round_cost(
+            cost, unserved, greedy_assignment(cost, config.INELIGIBLE_COST)
+        ) - _round_cost(cost, unserved, [(i, j) for i, j in plan.items() if j is not None])
+        owner = {j: i for i, j in plan.items() if j is not None}
+
+        result = AllocationResult()
+        for i, j in plan.items():
+            if j is None:
+                continue
+            request, unit = batch[i], units[j]
+            node = origins[j][0]
+            path = routing.path_via_next_hop(searches[request.node][1], node, request.node)
+            eligible = [k for k in range(len(units)) if math.isfinite(eta[i][k])]
+            nearest = min(eligible, key=lambda k: (eta[i][k], units[k].id))
+            nearest_info = (units[nearest].id, eta[i][nearest])
+            went_to = None
+            if nearest != j and nearest in owner:
+                other = batch[owner[nearest]]
+                went_to = (other.incident_id, other.severity)
+            result.assignments.append(Assignment(request, unit, eta[i][j], path))
+            result.decisions.append(
+                Decision(
+                    ctx.now,
+                    request.incident_id,
+                    request.id,
+                    self.name,
+                    unit.id,
+                    eta[i][j],
+                    nearest_info[0] if nearest != j else None,
+                    nearest_info[1] if nearest != j else None,
+                    explain.global_reason(unit.id, eta[i][j], nearest_info, went_to, saving),
+                )
+            )
+        return result
+
+
+def request_weight(request: Request, now: float, aging_threshold_s: float | None) -> float:
+    """Return the cost weight of a request: severity (after aging), halved for support units.
+
+    The incident's response is the arrival of its *first responder*, so a support
+    request (e.g. the ambulance at a fire whose engine is already coming) must
+    not take a unit from a call nobody is attending yet (defect D-002).
+    """
+    weight = Severity(request.effective_rank(now, aging_threshold_s)).weight
+    return weight if request.primary else weight * config.SUPPORT_WEIGHT_FACTOR
+
+
+def _round_cost(
+    cost: list[list[float]], unserved: list[float], pairs: list[tuple[int, int]]
+) -> float:
+    """Severity-weighted cost of a dispatch round, counting unserved requests."""
+    served = {i: j for i, j in pairs if cost[i][j] < config.INELIGIBLE_COST}
+    return sum(cost[i][served[i]] if i in served else unserved[i] for i in range(len(cost)))
+
+
 STRATEGIES: dict[str, type[DispatchStrategy]] = {
     FifoNearest.key: FifoNearest,
     PriorityNearest.key: PriorityNearest,
     PriorityDijkstra.key: PriorityDijkstra,
     PriorityAStar.key: PriorityAStar,
+    HungarianDispatch.key: HungarianDispatch,
 }
 
 

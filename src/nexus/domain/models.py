@@ -198,6 +198,7 @@ class Request:
     arrived_at: float | None = None
     completed_at: float | None = None
     eta_estimate_s: float | None = None  # what the strategy expected at dispatch
+    primary: bool = True  # False for a support unit (e.g. the ambulance at a fire)
 
     @property
     def id(self) -> str:
@@ -208,12 +209,16 @@ class Request:
         """Return the severity rank after aging (1 = most urgent).
 
         Every full ``aging_threshold_s`` spent waiting promotes the request one
-        level, so low-priority calls cannot wait forever (starvation).
+        level, up to HIGH, so low-priority calls cannot wait forever (starvation).
         """
         if aging_threshold_s is None or aging_threshold_s <= 0:
             return int(self.severity)
+        if self.severity is Severity.CRITICAL:
+            return int(Severity.CRITICAL)
         promotions = int(max(0.0, now - self.reported_at) // aging_threshold_s)
-        return max(int(Severity.CRITICAL), int(self.severity) - promotions)
+        # Aging stops at HIGH: an old call must never compete with a genuinely
+        # critical one (defect D-003).
+        return max(int(Severity.HIGH), int(self.severity) - promotions)
 
 
 @dataclass
@@ -234,8 +239,16 @@ class Incident:
 
     def __post_init__(self) -> None:
         if not self.requests:
+            primary = UnitType(config.PRIMARY_UNIT[self.type.value])
             self.requests = [
-                Request(self.id, unit_type, self.severity, self.node, self.reported_at)
+                Request(
+                    self.id,
+                    unit_type,
+                    self.severity,
+                    self.node,
+                    self.reported_at,
+                    primary=unit_type is primary,
+                )
                 for unit_type in self.type.required_units
             ]
 

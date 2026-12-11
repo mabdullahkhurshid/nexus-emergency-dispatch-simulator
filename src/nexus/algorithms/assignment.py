@@ -82,14 +82,22 @@ def hungarian(cost: Matrix) -> list[tuple[int, int]]:
     return sorted((match[j] - 1, j - 1) for j in range(1, m + 1) if match[j] != 0)
 
 
-def greedy_assignment(cost: Matrix) -> list[tuple[int, int]]:
-    """Give each row, in order, its cheapest still-free column (baseline)."""
+def greedy_assignment(cost: Matrix, ineligible: float | None = None) -> list[tuple[int, int]]:
+    """Give each row, in order, its cheapest still-free column (baseline).
+
+    Cells whose cost is ``>= ineligible`` are never chosen, so a row with no
+    eligible free column stays unassigned instead of wasting a column.
+    """
     taken: set[int] = set()
     pairs = []
     for i, row in enumerate(cost):
-        free = [j for j in range(len(row)) if j not in taken]
+        free = [
+            j
+            for j in range(len(row))
+            if j not in taken and (ineligible is None or row[j] < ineligible)
+        ]
         if not free:
-            break
+            continue
         best = min(free, key=lambda j: (row[j], j))
         taken.add(best)
         pairs.append((i, best))
