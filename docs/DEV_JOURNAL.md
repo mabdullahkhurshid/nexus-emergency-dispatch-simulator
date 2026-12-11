@@ -44,3 +44,9 @@ Decisions, challenges and rejected alternatives, recorded phase by phase as the 
 - The FIFO queue is replaced by the binary heap ordered by (severity, report time). Unit choice is still by straight-line distance.
 - **Measured (seed 2026, `shortage` scenario):** mean critical response fell from **26.8 → 11.0 min** (critical P95 70.6 → 26.6). But the mean queue wait of low-severity calls **doubled, 21.8 → 45.0 min**: low-priority calls get pushed back again and again (starvation). In the `standard` scenario the results were identical, because when units are plentiful the queue order never matters.
 - **Lesson:** prioritisation helps the urgent calls only by delaying the others. This motivated priority *aging* (V5).
+
+### V3: real travel times (`PriorityDijkstra`)
+- Each candidate unit's arrival time is now found with Dijkstra on the road graph, including congestion and closures, instead of straight-line distance.
+- **Measured (seed 2026, `standard`):** the mean ETA error at dispatch fell from **96.4 s to 0.0 s**. Mean response **4.36 → 3.96 min**, P95 **12.0 → 9.3 min**, critical mean **4.31 → 3.39 min**. Straight-line distance had been picking units that looked close but had to drive around blocks.
+- **Cost:** junctions explored **2,032 → 36,013** and dispatch computation **0.7 ms → 262 ms** over the run, because one full search runs per candidate unit. In `closures` and `simultaneous` the choices happened to be the same as V2.
+- **Lesson:** better information gave better decisions, but the search cost grows with (units × requests). That motivated V4 (A*) and the many-to-one search in V5.

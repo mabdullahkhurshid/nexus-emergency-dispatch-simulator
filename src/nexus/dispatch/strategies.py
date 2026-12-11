@@ -7,6 +7,7 @@ new algorithm can be added without changing the engine - polymorphism.
 
 V1  FifoNearest       first-come-first-served, nearest unit by straight line
 V2  PriorityNearest   most severe first (binary heap), nearest by straight line
+V3  PriorityDijkstra  most severe first, quickest unit by real road travel time
 """
 
 from __future__ import annotations
@@ -18,7 +19,9 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
 from nexus import config
+from nexus.algorithms import routing
 from nexus.algorithms.priority_queue import BinaryHeap, FifoQueue
+from nexus.algorithms.routing import RouteResult
 from nexus.dispatch import explain
 from nexus.domain.models import Decision, Request, Unit
 from nexus.domain.network import RoadNetwork
@@ -201,9 +204,47 @@ class PriorityNearest(GreedyStrategy):
         return straight_line_eta(unit, request, ctx), None
 
 
+def network_eta(
+    search: Callable[[RoadNetwork, int, int, float], RouteResult],
+    unit: Unit,
+    request: Request,
+    ctx: DispatchContext,
+) -> tuple[float, tuple[int, ...] | None]:
+    """Return the true road travel time (and route) for a unit, using ``search``."""
+    node, extra = ctx.origin(unit)
+    if not ctx.can_reach(node, request.node):
+        return math.inf, None
+    result = search(ctx.network, node, request.node, ctx.now + extra)
+    ctx.stats.searches += 1
+    ctx.stats.explored_nodes += result.explored
+    if not result.found:
+        return math.inf, None
+    return extra + result.cost_s, result.path
+
+
+class PriorityDijkstra(GreedyStrategy):
+    """V3: most severe first; quickest unit by real travel time (Dijkstra)."""
+
+    key = "v3"
+    version = "V3"
+    label = "Priority queue, Dijkstra travel time"
+    description = (
+        "As V2, but each candidate unit's arrival time is the true road travel time "
+        "(including congestion and closures), found with Dijkstra's algorithm."
+    )
+    method = "Dijkstra road travel time"
+
+    def estimate(
+        self, unit: Unit, request: Request, ctx: DispatchContext
+    ) -> tuple[float, tuple[int, ...] | None]:
+        """Run Dijkstra from the unit to the incident."""
+        return network_eta(routing.dijkstra, unit, request, ctx)
+
+
 STRATEGIES: dict[str, type[DispatchStrategy]] = {
     FifoNearest.key: FifoNearest,
     PriorityNearest.key: PriorityNearest,
+    PriorityDijkstra.key: PriorityDijkstra,
 }
 
 
