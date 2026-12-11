@@ -37,3 +37,10 @@ Decisions, challenges and rejected alternatives, recorded phase by phase as the 
 - **Smoke-run observation (V1, seed 2026):** the straight-line estimate was off by 96–259 s on average versus the real road travel time. That's the weakness V3 will address. The shortage scenario at 22 calls/h saturated the system (P95 169 min), so its rate was lowered to 16/h to stay demanding but meaningful.
 - **mypy finding:** a redundant `route = ()` reset before starting a return trip made mypy treat the route as permanently empty. The redundant line was removed, rather than silencing the checker.
 - **Gate:** 288 tests pass · ruff clean · mypy strict clean.
+
+## Phase 4: Dispatch evolution (11 Dec 2026)
+
+### V2: priority queue (`PriorityNearest`)
+- The FIFO queue is replaced by the binary heap ordered by (severity, report time). Unit choice is still by straight-line distance.
+- **Measured (seed 2026, `shortage` scenario):** mean critical response fell from **26.8 → 11.0 min** (critical P95 70.6 → 26.6). But the mean queue wait of low-severity calls **doubled, 21.8 → 45.0 min**: low-priority calls get pushed back again and again (starvation). In the `standard` scenario the results were identical, because when units are plentiful the queue order never matters.
+- **Lesson:** prioritisation helps the urgent calls only by delaying the others. This motivated priority *aging* (V5).

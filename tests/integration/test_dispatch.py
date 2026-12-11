@@ -23,6 +23,19 @@ def test_ds01_fifo_serves_in_arrival_order(six_node):
     assert eng.requests["I2/ambulance"].status is RequestStatus.QUEUED
 
 
+@pytest.mark.parametrize("key", [k for k in ALL if k != "v1"])
+def test_ds02_priority_strategies_serve_critical_first(six_node, key):
+    units = [ambulance("A-01", 0)]
+    incs = [
+        incident("I1", 5, 0.0, severity=Severity.LOW),
+        incident("I2", 4, 0.0, severity=Severity.CRITICAL),
+    ]
+    eng = engine(six_node, make_strategy(key), units, incs)
+    eng.run_until(1.0)
+    assert eng.requests["I2/ambulance"].status is RequestStatus.ASSIGNED
+    assert eng.requests["I1/ambulance"].status is RequestStatus.QUEUED
+
+
 @pytest.mark.parametrize("key", ALL)
 def test_ds03_unit_types_match(key):
     eng = build_scenario("standard").engine(make_strategy(key))

@@ -6,6 +6,7 @@ base-class interface (``make_queue``, ``queue_priority``, ``allocate``), so a
 new algorithm can be added without changing the engine - polymorphism.
 
 V1  FifoNearest       first-come-first-served, nearest unit by straight line
+V2  PriorityNearest   most severe first (binary heap), nearest by straight line
 """
 
 from __future__ import annotations
@@ -181,8 +182,28 @@ class FifoNearest(GreedyStrategy):
         return straight_line_eta(unit, request, ctx), None
 
 
+class PriorityNearest(GreedyStrategy):
+    """V2: most severe request first (heap); still the nearest unit as the crow flies."""
+
+    key = "v2"
+    version = "V2"
+    label = "Priority queue, nearest by distance"
+    description = (
+        "Requests are served most-severe first using a binary-heap priority queue "
+        "(ties: earliest report). Each takes the eligible unit nearest in a straight line."
+    )
+    method = "straight-line estimate"
+
+    def estimate(
+        self, unit: Unit, request: Request, ctx: DispatchContext
+    ) -> tuple[float, tuple[int, ...] | None]:
+        """Use the straight-line estimate, as V1 does."""
+        return straight_line_eta(unit, request, ctx), None
+
+
 STRATEGIES: dict[str, type[DispatchStrategy]] = {
     FifoNearest.key: FifoNearest,
+    PriorityNearest.key: PriorityNearest,
 }
 
 
