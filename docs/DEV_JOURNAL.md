@@ -50,3 +50,8 @@ Decisions, challenges and rejected alternatives, recorded phase by phase as the 
 - **Measured (seed 2026, `standard`):** the mean ETA error at dispatch fell from **96.4 s to 0.0 s**. Mean response **4.36 → 3.96 min**, P95 **12.0 → 9.3 min**, critical mean **4.31 → 3.39 min**. Straight-line distance had been picking units that looked close but had to drive around blocks.
 - **Cost:** junctions explored **2,032 → 36,013** and dispatch computation **0.7 ms → 262 ms** over the run, because one full search runs per candidate unit. In `closures` and `simultaneous` the choices happened to be the same as V2.
 - **Lesson:** better information gave better decisions, but the search cost grows with (units × requests). That motivated V4 (A*) and the many-to-one search in V5.
+
+### V4: A* search (`PriorityAStar`)
+- Same as V3, but every travel time is found with A* (heuristic: straight-line distance ÷ top speed).
+- **Measured (seed 2026, `standard`):** decisions and response times were **identical** to V3 (A* is optimal because the heuristic is admissible). Junctions explored **36,013 → 21,838 (−39%)**, compute **251 → 171 ms (−32%)**. On `shortage`: explored 12,069 → 7,046 (−42%).
+- **Lesson:** A* doesn't improve *what* is decided, only how cheaply. The number of searches is still units × requests, which the Hungarian version reduces by searching once per incident.

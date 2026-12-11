@@ -8,6 +8,7 @@ new algorithm can be added without changing the engine - polymorphism.
 V1  FifoNearest       first-come-first-served, nearest unit by straight line
 V2  PriorityNearest   most severe first (binary heap), nearest by straight line
 V3  PriorityDijkstra  most severe first, quickest unit by real road travel time
+V4  PriorityAStar     as V3, but each travel time is found with A* (less search work)
 """
 
 from __future__ import annotations
@@ -241,10 +242,30 @@ class PriorityDijkstra(GreedyStrategy):
         return network_eta(routing.dijkstra, unit, request, ctx)
 
 
+class PriorityAStar(GreedyStrategy):
+    """V4: as V3, but routes are found with A* - same answers, less work."""
+
+    key = "v4"
+    version = "V4"
+    label = "Priority queue, A* travel time"
+    description = (
+        "As V3, but travel times are found with A* search, which is guided towards the "
+        "incident by an admissible straight-line heuristic and so explores fewer junctions."
+    )
+    method = "A* road travel time"
+
+    def estimate(
+        self, unit: Unit, request: Request, ctx: DispatchContext
+    ) -> tuple[float, tuple[int, ...] | None]:
+        """Run A* from the unit to the incident."""
+        return network_eta(routing.astar, unit, request, ctx)
+
+
 STRATEGIES: dict[str, type[DispatchStrategy]] = {
     FifoNearest.key: FifoNearest,
     PriorityNearest.key: PriorityNearest,
     PriorityDijkstra.key: PriorityDijkstra,
+    PriorityAStar.key: PriorityAStar,
 }
 
 
