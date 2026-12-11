@@ -22,7 +22,7 @@ from itertools import pairwise
 
 from nexus.algorithms import routing
 from nexus.algorithms.search import lower_bound
-from nexus.dispatch import explain
+from nexus.dispatch import explain, preposition
 from nexus.dispatch.strategies import Assignment, DispatchContext, DispatchStats, DispatchStrategy
 from nexus.domain.models import (
     Decision,
@@ -129,6 +129,8 @@ class SimulationEngine:
                 self._events.schedule(
                     Event(closure.reopen_s, EventKind.ROAD_REOPENED, road=(closure.u, closure.v))
                 )
+        if strategy.reposition_interval_s:
+            self._events.schedule(Event(strategy.reposition_interval_s, EventKind.REPOSITION))
         log.info(
             "Engine created: %d units, %d incidents, strategy %s",
             len(self.units),
@@ -367,7 +369,39 @@ class SimulationEngine:
         self.dispatch_needed = True
 
     def _on_reposition(self, event: Event) -> None:
-        """Re-plan standby points (pre-positioning strategies only)."""
+        """Re-plan standby points and move idle units there (V6 pre-positioning)."""
+        interval = self.strategy.reposition_interval_s
+        if not interval:
+            return
+        if len(self._events) > 0:  # keep re-planning while anything else is still to happen
+            self._events.schedule(Event(self.now + interval, EventKind.REPOSITION))
+        allowed = set(self.network.nodes)  # standby points every station can reach, and back
+        for node in {s.node for s in self.network.stations}:
+            allowed &= routing.reachable_from(self.network, node)
+            allowed &= routing.reaching(self.network, node)
+        plan = preposition.plan_standby(
+            self.network,
+            self.units.values(),
+            self.incidents.values(),
+            self.now,
+            self._seed,
+            allowed,
+        )
+        moved = 0
+        for unit_id, node in plan.items():
+            unit = self.units[unit_id]
+            if unit.standby_node == node:
+                continue
+            unit.standby_node = node
+            if unit.status in (UnitStatus.AVAILABLE, UnitStatus.RETURNING):
+                self._send_home(unit, purpose="reposition")
+                moved += 1
+        if moved:
+            self._record(
+                "reposition",
+                f"{moved} idle unit(s) moved to standby points near recent incident clusters",
+            )
+            self.dispatch_needed = True
 
     # ================================================================ dispatch
     def _dispatch(self) -> None:
@@ -495,7 +529,7 @@ class SimulationEngine:
             Trip(unit.id, self.now, unit.route, unit.route_times, purpose, request_id)
         )
 
-    def _send_home(self, unit: Unit) -> None:
+    def _send_home(self, unit: Unit, purpose: str = "return") -> None:
         """Send a unit back to its station or standby point."""
         target = unit.base_node
         if unit.current_node == target:
@@ -507,7 +541,7 @@ class SimulationEngine:
             unit.status = UnitStatus.AVAILABLE
             unit.route, unit.route_times = (), ()
             return
-        self._start_trip(unit, result.path, self.now, "return", None)
+        self._start_trip(unit, result.path, self.now, purpose, None)
         unit.status = UnitStatus.RETURNING
         self._events.schedule(
             Event(unit.route_times[-1], EventKind.UNIT_RETURNED, unit.id, unit.trip_id)

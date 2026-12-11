@@ -110,3 +110,14 @@ Decisions, challenges and rejected alternatives, recorded phase by phase as the 
 - **After-action report:** a self-contained HTML file (KPIs, incident table, last decisions), plus a CSV export of the incident table. All text is HTML-escaped. An unwritable folder gives a friendly message instead of a crash (REP-03).
 - **Analytics tab:** save, delete and export runs, a SQL breakdown for the selected run, and a V1–V5 comparison on identical incidents for 1–10 seeds, run on a worker thread and shown as grouped bars with a table.
 - **Gate:** 923 tests pass · ruff clean · mypy clean.
+
+## Phase 8: V6, k-means pre-positioning (11 Dec 2026)
+- **Idea:** V1–V5 always send idle units back to their station. V6 lets idle units wait where incidents have recently been happening.
+- **How:** every 30 simulated minutes, for each unit type, the incidents of the last 3 hours that needed that type are clustered with **weighted k-means** (weight = severity, k = number of units of that type). Each centre is snapped to the nearest junction that every station can reach and return from. Units are matched to the standby points with the **Hungarian algorithm**, minimising the distance they move. With fewer than 2 recent incidents per unit, nothing moves. Dispatch itself is identical to V5; a test checks the decisions match V5 until the first re-planning.
+- **Defect found by the brute-force test (KM-04):** on one random 8-point case, k-means returned a partition 10.6% worse than the true optimum. Five restarts from different seeds all fell into the same local minimum. Lloyd's algorithm only guarantees a *local* minimum, so the implementation now runs 10 k-means++ starts and keeps the cheapest (the standard remedy). A test documents that single starts reach different minima.
+- **Measured (median of seeds 2026–2028), V5 → V6:**
+  - synthetic `standard`: mean response **4.82 → 3.89 min (−19%)**, critical mean **5.02 → 3.65 min (−27%)**, P95 11.8 → 11.0 min.
+  - Lahore `standard`: mean **8.41 → 7.12 min (−15%)**, critical mean **8.85 → 6.95 min (−21%)**, P95 15.4 → 13.7 min.
+  - `shortage` (one unit per station, rarely idle): small gains only (mean 23.2 → 22.6 synthetic, 23.5 → 22.5 Lahore). Pre-positioning needs idle time to work.
+- **Cost:** on Lahore `shortage`, V6 compute rose to 64 s per run: units moving to standby count as available, so there are more dispatch rounds, each repeating backwards searches. Added to the Phase 9 profiling list together with V5's 22 s.
+- **Gate:** all tests pass · ruff clean · mypy clean. Tag `v0.9-preposition`.

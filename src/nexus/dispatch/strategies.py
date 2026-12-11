@@ -83,7 +83,7 @@ class DispatchStrategy(ABC):
     label: ClassVar[str]
     description: ClassVar[str]
     aging_threshold_s: float | None = None
-    prepositioning: bool = False
+    reposition_interval_s: float | None = None  # V6 re-plans standby points this often
 
     def make_queue(self) -> RequestQueue:
         """Return the structure that holds waiting requests."""
@@ -368,12 +368,32 @@ def _round_cost(
     return sum(cost[i][served[i]] if i in served else unserved[i] for i in range(len(cost)))
 
 
+class PrepositionDispatch(HungarianDispatch):
+    """V6: V5 plus k-means pre-positioning of idle units.
+
+    Dispatch itself is unchanged. Every 30 simulated minutes the engine asks
+    ``dispatch.preposition.plan_standby`` where idle units should wait: at the
+    centres of recent incident clusters instead of always at their station.
+    """
+
+    key = "v6"
+    version = "V6"
+    label = "Hungarian + k-means pre-positioning"
+    description = (
+        "As V5, but every 30 minutes idle units move to standby points at the centres "
+        "of recent incident clusters (weighted k-means), chosen so that units move as "
+        "little as possible (Hungarian matching)."
+    )
+    reposition_interval_s: float | None = 1800.0
+
+
 STRATEGIES: dict[str, type[DispatchStrategy]] = {
     FifoNearest.key: FifoNearest,
     PriorityNearest.key: PriorityNearest,
     PriorityDijkstra.key: PriorityDijkstra,
     PriorityAStar.key: PriorityAStar,
     HungarianDispatch.key: HungarianDispatch,
+    PrepositionDispatch.key: PrepositionDispatch,
 }
 
 

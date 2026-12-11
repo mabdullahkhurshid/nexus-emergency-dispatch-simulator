@@ -87,6 +87,6 @@ def test_strategy_comparison_runs_in_background(window, qtbot):
     tab.compare_button.click()
     assert not tab.compare_button.isEnabled()
     qtbot.waitUntil(lambda: bool(tab.last_comparison), timeout=60000)
-    assert [r["strategy"] for r in tab.last_comparison] == ["v1", "v2", "v3", "v4", "v5"]
-    assert tab.compare_table.rowCount() == 5
+    assert [r["strategy"] for r in tab.last_comparison] == ["v1", "v2", "v3", "v4", "v5", "v6"]
+    assert tab.compare_table.rowCount() == 6
     qtbot.waitUntil(tab.compare_button.isEnabled, timeout=5000)

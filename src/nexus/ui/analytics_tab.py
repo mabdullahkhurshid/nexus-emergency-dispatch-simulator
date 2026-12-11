@@ -126,7 +126,7 @@ class AnalyticsTab(QWidget):
         self.seeds_box.setRange(1, 10)
         self.seeds_box.setValue(3)
         self.seeds_box.setSuffix(" seeds")
-        self.compare_button = QPushButton("Compare V1–V5")
+        self.compare_button = QPushButton("Compare V1–V6")
         self.compare_button.setObjectName("Primary")
         row.addWidget(self.compare_scenario, 1)
         row.addWidget(self.seeds_box)
