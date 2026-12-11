@@ -23,11 +23,15 @@ from PySide6.QtWidgets import (
 )
 
 from nexus import config
+from nexus.algorithms.density import density_grid
 from nexus.dispatch.strategies import STRATEGIES
 from nexus.domain.models import IncidentType, Severity
+from nexus.errors import PersistenceError
+from nexus.persistence.repository import Repository, default_db_path
 from nexus.simulation.frames import live_frame
 from nexus.simulation.scenarios import SCENARIOS
 from nexus.ui import theme
+from nexus.ui.analytics_tab import AnalyticsTab
 from nexus.ui.controller import SimulationController
 from nexus.ui.lab import AlgorithmLab
 from nexus.ui.map_view import MODE_INCIDENT, MODE_ROAD, MODE_SELECT, CityMapView
@@ -40,6 +44,7 @@ from nexus.ui.panels.command_panels import (
     clock_text,
     panel,
 )
+from nexus.ui.replay import ReplayTab
 
 PANEL_REFRESH_EVERY = 4  # refresh tables every 4th tick (200 ms); the map every tick
 
@@ -111,6 +116,10 @@ class CommandCentre(QWidget):
             self.mode_buttons[mode] = button
             tools.addWidget(button)
         self.mode_buttons[MODE_SELECT].setChecked(True)
+        self.heat_button = QPushButton("Heat map")
+        self.heat_button.setCheckable(True)
+        self.heat_button.setToolTip("Show where incidents have happened so far (density)")
+        tools.addWidget(self.heat_button)
         self.fit_button = QPushButton("Fit")
         self.fit_button.setToolTip("Fit the whole city in view (F)")
         tools.addWidget(self.fit_button)
@@ -139,7 +148,11 @@ class CommandCentre(QWidget):
 class MainWindow(QMainWindow):
     """The NEXUS application window."""
 
-    def __init__(self, controller: SimulationController | None = None) -> None:
+    def __init__(
+        self,
+        controller: SimulationController | None = None,
+        repository: Repository | None = None,
+    ) -> None:
         super().__init__()
         self.setWindowTitle("NEXUS - Emergency Operations Command Centre")
         self.resize(1600, 960)
@@ -160,12 +173,26 @@ class MainWindow(QMainWindow):
         self.lab = AlgorithmLab()
         self.tabs.addTab(self.lab, "Algorithm Lab")
         self._lab_city: tuple[str, int] | None = None
+        self.replay = ReplayTab()
+        self.tabs.addTab(self.replay, "Replay")
+        self.analytics = AnalyticsTab()
+        self.tabs.addTab(self.analytics, "Analytics")
+        self.repository = repository or self._open_repository()
+        self.replay.repository = self.repository
+        self.analytics.repository = self.repository
         root.addWidget(self.tabs, 1)
         self.statusBar().setStyleSheet(f"color: {theme.MUTED};")
 
         self.controller = controller or SimulationController(self)
         self._connect()
         self._on_engine_reset(True)
+
+    def _open_repository(self) -> Repository | None:
+        try:
+            return Repository(default_db_path())
+        except PersistenceError as exc:
+            self.statusBar().showMessage(exc.user_message, 10000)
+            return None
 
     # -------------------------------------------------------------- layout
     def _build_top_bar(self) -> QWidget:
@@ -266,6 +293,11 @@ class MainWindow(QMainWindow):
         centre.map.incidentClicked.connect(self._select_incident)
         centre.queue.incidentSelected.connect(self._select_incident)
         self.lab.message.connect(self._on_message)
+        self.replay.message.connect(self._on_message)
+        self.analytics.message.connect(self._on_message)
+        self.analytics.runSaved.connect(lambda _id: self.replay.refresh_sources())
+        centre.heat_button.toggled.connect(lambda _on: self._update_heatmap())
+        self.analytics.refresh_runs()
 
         for keys, action in (
             (QKeySequence(Qt.Key.Key_Space), c.toggle),
@@ -285,6 +317,9 @@ class MainWindow(QMainWindow):
         if city_changed or self.centre.map.network is not engine.network:
             self.centre.map.set_network(engine.network)
         self.centre.feed.restart()
+        self.replay.set_engine(engine)
+        c = self.controller
+        self.analytics.set_context(engine, c.city, c.scenario_key, c.seed)
         lab_city = (engine.network.name, len(engine.network))
         if lab_city != self._lab_city:  # the Lab keeps its sandbox until the city changes
             self._lab_city = lab_city
@@ -330,6 +365,17 @@ class MainWindow(QMainWindow):
         self.centre.units.refresh(engine)
         self.centre.explanation.refresh(engine, self.selected_incident)
         self.centre.feed.refresh(engine)
+        self._update_heatmap()
+
+    def _update_heatmap(self) -> None:
+        engine = self.controller.engine
+        assert engine is not None
+        if not self.centre.heat_button.isChecked():
+            self.centre.map.set_heatmap(None)
+            return
+        nodes = engine.network.nodes
+        points = [(nodes[i.node].x, nodes[i.node].y) for i in engine.incidents.values()]
+        self.centre.map.set_heatmap(density_grid(points, engine.network.bounds()).tolist())
 
     def _on_run_state(self, running: bool) -> None:
         self.play_button.setText("Pause" if running else "Start")
@@ -366,4 +412,6 @@ class MainWindow(QMainWindow):
         """Stop the simulation, the Lab animation and any benchmark thread (GUI-12)."""
         self.controller.pause()
         self.lab.shutdown()
+        self.replay.pause()
+        self.analytics.shutdown()
         super().closeEvent(event)
