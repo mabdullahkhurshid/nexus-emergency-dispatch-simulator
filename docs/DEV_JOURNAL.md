@@ -68,3 +68,14 @@ Decisions, challenges and rejected alternatives, recorded phase by phase as the 
   - `simultaneous`: mean **12.7 → 11.8 min**, P95 **29.2 → 25.9 min**.
   - `standard` / `closures`: identical outcomes to V4, with dispatch compute down from 163 → 60 ms (one backwards search per incident instead of one per unit).
 - **Open issue for profiling (Phase 9):** in `shortage`, compute is about 1 s per run versus 55 ms for V4, because every round re-runs the backwards search for every waiting request.
+
+## Phase 5: Command-centre GUI (11 Dec 2026)
+- **Layout:** a top bar (brand, ACTIVE/PAUSED status, simulation clock, scenario / city / dispatch / speed selectors, Start, Reset, Undo, Redo), a KPI bar (active incidents, available units, average response, resolved, critical P95) and a tabbed workspace. The command-centre tab holds the live map, the incident priority queue, decision explanations, unit status and the activity feed.
+- **Visual design:** a dark, low-glare palette, with colour used only for meaning: severity (red, orange, yellow, grey) and unit type (teal, amber, blue). Markers don't scale with zoom, so they stay readable; roads are drawn as three large paths (one per road class), so even the Lahore network stays smooth.
+- **Event-driven structure:** the map turns clicks into Qt signals (`roadClicked`, `nodeClicked`, `incidentClicked`). The controller turns those into undoable commands (`QUndoStack`); a `QTimer` advances the engine every 50 ms. Tables refresh every 4th tick, while the map updates on every tick.
+- **Frames:** a pure function (`live_frame`) turns engine state into plain drawing data. The live view and the replay use the same drawing code, and frames can be tested without a window.
+- **Undo safety:** an incident can only be undone while no unit has been sent to it. Otherwise the undo is refused with an explanation (CMD-04), using a `can_undo()` check before calling `QUndoStack.undo()`.
+- **Defect D-004:** the first launch crashed with infinite recursion, because the activity feed's `reset()` method overrode Qt's own virtual `reset()`, which `clear()` calls. The method was renamed and a coding-standard rule added.
+- **Polish from reviewing screenshots:** the map now re-fits when the window resizes (until the user zooms), incident markers draw above units on scene, table columns size to their contents, and the selectors stay in sync with the controller.
+- **Coding-standard decision:** Qt's camelCase signal names and event-handler names are allowed in `ui/` only, so the code matches the Qt documentation. ruff enforces snake_case everywhere else.
+- **Gate:** all tests pass (incl. 16 GUI tests run off-screen with pytest-qt) · ruff clean · mypy clean.

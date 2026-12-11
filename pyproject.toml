@@ -56,6 +56,9 @@ ignore = ["D105", "D107", "D203", "D213", "UP046", "UP047"]
 "tests/**" = ["D"]
 "benchmarks/**" = ["D"]
 "tools/**" = ["D"]
+# Qt's own naming convention: signals are camelCase (roadClicked) and overridden
+# event handlers keep Qt's names (mousePressEvent). See CODING_STANDARDS.md.
+"src/nexus/ui/**" = ["N802", "N815"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"

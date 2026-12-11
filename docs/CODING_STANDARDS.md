@@ -6,7 +6,8 @@ These rules apply to every file in `src/nexus` and `tests`. Most of them are che
 |---|---|---|
 | Layout | PEP 8; maximum line length 99; 4-space indents | `ruff check`, `ruff format` |
 | Imports | standard library, then third-party, then `nexus`, sorted alphabetically; no wildcard imports | ruff `I`, `F403` |
-| Naming | `snake_case` functions and variables · `PascalCase` classes · `UPPER_CASE` constants · `_leading_underscore` for private members · Qt slots start with `on_` | ruff `N` + code review |
+| Naming | `snake_case` functions and variables · `PascalCase` classes · `UPPER_CASE` constants · `_leading_underscore` for private members · Qt slots start with `on_`. **Exception, UI only:** Qt signals use Qt's camelCase (`roadClicked`) and overridden Qt event handlers keep Qt's names (`mousePressEvent`), so code reads consistently with the Qt documentation | ruff `N` (N802/N815 relaxed in `ui/` only) + code review |
+| Overriding | never give a method the same name as an inherited Qt method unless overriding it on purpose (see defect D-004: `reset`) | code review + GUI tests |
 | Docstrings | PEP 257: every module, public class and public function has one. The first line is a one-sentence summary in the imperative mood | ruff `D` |
 | Type hints | every function signature has full annotations; core packages pass `mypy --strict` | mypy |
 | Comments | explain **why**, not what. Every algorithm states its complexity and cites its source | code review |
