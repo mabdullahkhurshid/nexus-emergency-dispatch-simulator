@@ -163,8 +163,8 @@ Cross-cutting         Logging · Error handling · Testing · Profiling
 ```
 NEXUS/
   pyproject.toml  README.md  run_nexus.bat  build_exe.bat
-  tools/fetch_osm.py           one-off: OSMnx → data/lahore.json (not bundled into the exe)
-  data/lahore.json         bundled real-city graph (© OpenStreetMap contributors, ODbL)
+  tools/fetch_osm.py           one-off: OSMnx → src/nexus/data/lahore.json (not bundled into the exe)
+  src/nexus/data/lahore.json  bundled real-city graph (© OpenStreetMap contributors, ODbL)
   src/nexus/
     __main__.py  config.py  logging_setup.py  errors.py
     domain/       models.py  network.py  city_sources.py

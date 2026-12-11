@@ -141,7 +141,7 @@ Types: **U** unit · **P** property-based (Hypothesis) · **D** differential (vs
 ## OSM: Real-city mode (Phase 8)
 | ID | Type | Case | Expected |
 |---|---|---|---|
-| OSM-01 | U | Load bundled `lahore.json` | node and edge counts match the file |
+| OSM-01 | U | Load bundled `src/nexus/data/lahore.json` | node and edge counts match the file |
 | OSM-02 | P | Real-city connectivity | only the largest strongly connected part is kept; every station reaches every node |
 | OSM-03 | U | Coordinates projected to metres | edge lengths within 1% of the OSM values |
 | OSM-04 | U | Missing or corrupt city file | `ScenarioError` with a friendly message; synthetic city still works |
