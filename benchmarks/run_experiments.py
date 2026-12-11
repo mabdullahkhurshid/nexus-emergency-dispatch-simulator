@@ -37,7 +37,8 @@ def e1() -> None:
 
 
 def e2() -> None:
-    rows = benchmark.queue_experiment(sizes=(100, 1_000, 10_000, 50_000, 200_000), progress=progress)
+    sizes = (100, 1_000, 10_000, 50_000, 200_000)
+    rows = benchmark.queue_experiment(sizes=sizes, progress=progress)
     benchmark.write_csv(rows, OUT / "e2_queues.csv")
 
 

@@ -121,3 +121,24 @@ Decisions, challenges and rejected alternatives, recorded phase by phase as the 
   - `shortage` (one unit per station, rarely idle): small gains only (mean 23.2 → 22.6 synthetic, 23.5 → 22.5 Lahore). Pre-positioning needs idle time to work.
 - **Cost:** on Lahore `shortage`, V6 compute rose to 64 s per run: units moving to standby count as available, so there are more dispatch rounds, each repeating backwards searches. Added to the Phase 9 profiling list together with V5's 22 s.
 - **Gate:** all tests pass · ruff clean · mypy clean. Tag `v0.9-preposition`.
+
+## Phase 9: Profiling, optimisation, stress tests, packaging (11 Dec 2026)
+- **Profiling (cProfile)** of V5 on Lahore `shortage` showed almost all the time in `travel_times_to`: 720 complete backwards searches over 2,451 junctions in 115 dispatch rounds. The same waiting incident was searched again every round. Inside each search, `travel_time` recomputed the congestion factor (a binary search over the bands) and the road's free-flow time for every road examined.
+- **Optimisation 1, caching:** a backwards search depends only on the incident junction, which roads are open, and the congestion band. Results are cached under the key `(junction, band, network.version)`, where `RoadNetwork.version` goes up whenever a road is added, removed, closed or reopened, so a stale result can never be used. The cache is bounded (256 entries).
+- **Optimisation 2, constant work out of the inner loop:** congestion multipliers are precomputed per (band, road class), looked up once per search, and each road's free-flow time is calculated once when the road is created.
+- **E5 results** (`benchmarks/results/e5_profile.csv`, dispatch compute time, seed 2026):
+
+  | Case | Before | After | Change |
+  |---|---|---|---|
+  | V5 Lahore shortage | 16.56 s (720 searches) | 0.99 s (52) | −94% |
+  | V6 Lahore shortage | 16.58 s | 0.98 s | −94% |
+  | V5 synthetic shortage | 1.35 s | 0.08 s | −94% |
+  | V5 Lahore standard | 1.16 s | 0.88 s | −24% |
+  | V4 Lahore standard | 3.59 s | 3.03 s | −16% (inner-loop change only) |
+
+  Mean response times are **identical** before and after in every case. A test runs V5 with and without the cache on three scenarios and checks every decision is the same.
+- **Two test mistakes of my own, caught by the suite:** the first version of the cache test assumed fewer searches in *every* scenario. In `closures`, the frequent road changes mean the cache never gets reused, so that assumption was wrong. The other test closed roads on a shared fixture and broke later tests; tests now work on a copy.
+- **Stress scenarios (SCN-01 to 06):** all six scenarios run end to end. These include: an optimal route check for a single incident; no double booking in simultaneous incidents; no unit driving through a closed road; critical calls dispatched sooner than low ones under shortage; a 5,041-junction city within the 30 s budget; and a 5-day run (over 10,000 events) that is deterministic and whose memory grows at a steady rate per incident (tracemalloc), i.e. only with the history kept for replay. The `repeated` scenario was extended from 3 to 5 days to exceed 10,000 events.
+- **Coverage:** 97% of the core packages (UI excluded; it is tested through pytest-qt).
+- **Packaging:** `run_nexus.bat` (creates the virtual environment on first run) and `build_exe.bat` (PyInstaller, one folder, no console, bundles the Lahore map). `.bat` files are kept with Windows line endings via `.gitattributes`.
+- **Process slip:** one commit went in with a lint error because a command chain continued after the lint step failed. It was fixed in the next commit; the lesson is to run the gate as its own step before committing.
