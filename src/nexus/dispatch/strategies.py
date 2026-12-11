@@ -318,9 +318,10 @@ class HungarianDispatch(DispatchStrategy):
         owner = {j: i for i, j in plan.items() if j is not None}
 
         result = AllocationResult()
-        for i, j in plan.items():
-            if j is None:
-                continue
+        for i, col in plan.items():
+            if col is None:
+                continue  # this request waits for the next round
+            j = col
             request, unit = batch[i], units[j]
             node = origins[j][0]
             path = routing.path_via_next_hop(searches[request.node][1], node, request.node)
