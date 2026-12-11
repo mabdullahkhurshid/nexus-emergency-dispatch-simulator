@@ -101,6 +101,9 @@ QPushButton#Primary {{
     background: {ACCENT}; color: #0B1520; border-color: {ACCENT}; font-weight: 600;
 }}
 QPushButton#Primary:hover {{ background: #67B3DC; }}
+QPushButton#Primary:disabled {{
+    background: {PANEL_ALT}; color: #55606D; border-color: {BORDER}; font-weight: 400;
+}}
 QComboBox, QSpinBox {{
     background: {PANEL_ALT};
     border: 1px solid {BORDER};

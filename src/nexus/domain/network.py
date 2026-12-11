@@ -93,6 +93,18 @@ class RoadNetwork:
         self.stations.append(station)
         return station
 
+    def copy(self) -> RoadNetwork:
+        """Return an independent copy (closures on the copy do not affect the original)."""
+        twin = RoadNetwork(self.name, self.start_hour)
+        twin.nodes = dict(self.nodes)
+        twin._out = {u: dict(out) for u, out in self._out.items()}
+        twin._in = {v: dict(inc) for v, inc in self._in.items()}
+        twin._closed = set(self._closed)
+        twin.stations = list(self.stations)
+        twin.sectors = self.sectors
+        twin.attribution = self.attribution
+        return twin
+
     # -------------------------------------------------------------- queries
     def __len__(self) -> int:
         return len(self.nodes)

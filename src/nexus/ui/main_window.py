@@ -29,6 +29,7 @@ from nexus.simulation.frames import live_frame
 from nexus.simulation.scenarios import SCENARIOS
 from nexus.ui import theme
 from nexus.ui.controller import SimulationController
+from nexus.ui.lab import AlgorithmLab
 from nexus.ui.map_view import MODE_INCIDENT, MODE_ROAD, MODE_SELECT, CityMapView
 from nexus.ui.panels.command_panels import (
     ActivityFeed,
@@ -156,6 +157,9 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.centre = CommandCentre()
         self.tabs.addTab(self.centre, "Command Centre")
+        self.lab = AlgorithmLab()
+        self.tabs.addTab(self.lab, "Algorithm Lab")
+        self._lab_city: tuple[str, int] | None = None
         root.addWidget(self.tabs, 1)
         self.statusBar().setStyleSheet(f"color: {theme.MUTED};")
 
@@ -261,6 +265,7 @@ class MainWindow(QMainWindow):
         centre.map.nodeClicked.connect(self._report_incident_at)
         centre.map.incidentClicked.connect(self._select_incident)
         centre.queue.incidentSelected.connect(self._select_incident)
+        self.lab.message.connect(self._on_message)
 
         for keys, action in (
             (QKeySequence(Qt.Key.Key_Space), c.toggle),
@@ -280,6 +285,10 @@ class MainWindow(QMainWindow):
         if city_changed or self.centre.map.network is not engine.network:
             self.centre.map.set_network(engine.network)
         self.centre.feed.restart()
+        lab_city = (engine.network.name, len(engine.network))
+        if lab_city != self._lab_city:  # the Lab keeps its sandbox until the city changes
+            self._lab_city = lab_city
+            self.lab.set_network(engine.network)
         self.selected_incident = None
         self.centre.map.selected_incident = None
         c = self.controller
@@ -354,6 +363,7 @@ class MainWindow(QMainWindow):
             )
 
     def closeEvent(self, event):  # noqa: N802
-        """Pause the simulation before the window closes (GUI-12)."""
+        """Stop the simulation, the Lab animation and any benchmark thread (GUI-12)."""
         self.controller.pause()
+        self.lab.shutdown()
         super().closeEvent(event)

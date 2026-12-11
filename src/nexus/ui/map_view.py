@@ -123,6 +123,46 @@ class IncidentItem(QGraphicsPolygonItem):
         self.setToolTip(f"{self.incident_id} - {title} ({theme.SEVERITY_NAME[severity]})")
 
 
+class PointsItem(QGraphicsItem):
+    """Many dots drawn in one paint call, at a fixed size in screen pixels.
+
+    Used by the Algorithm Lab to show thousands of explored junctions without
+    creating thousands of scene items.
+    """
+
+    def __init__(
+        self,
+        points: list[QPointF],
+        color: str,
+        size: float,
+        rect: QRectF,
+        ring: str | None = None,
+    ) -> None:
+        super().__init__()
+        self._points = points
+        self._ring = QPen(QColor(ring), 2.0) if ring else None
+        self._color = QColor(color)
+        self._size = size
+        self._rect = rect
+
+    def boundingRect(self) -> QRectF:  # noqa: N802 (Qt naming)
+        """Cover the whole city (the dots can be anywhere in it)."""
+        return self._rect
+
+    def paint(self, painter, _option, _widget=None):  # type: ignore[no-untyped-def]
+        """Map each point to the screen, then draw a dot of fixed pixel size there."""
+        transform = painter.worldTransform()
+        painter.save()
+        painter.resetTransform()
+        painter.setPen(self._ring if self._ring is not None else Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(self._color))
+        r = self._size / 2
+        for point in self._points:
+            p = transform.map(point)
+            painter.drawEllipse(QRectF(p.x() - r, p.y() - r, self._size, self._size))
+        painter.restore()
+
+
 class Legend(QFrame):
     """Small key in the corner of the map."""
 
@@ -183,6 +223,7 @@ class CityMapView(QGraphicsView):
         self._closed_key: frozenset[tuple[int, int]] | None = None
         self._heat_item: QGraphicsPixmapItem | None = None
         self._undirected: list[tuple[int, int]] = []
+        self._overlays: dict[str, QGraphicsItem] = {}
         self._auto_fit = True  # keep fitting on resize until the user zooms or pans
         self.legend = Legend(self) if show_legend else None
         self.set_mode(MODE_SELECT)
@@ -198,6 +239,7 @@ class CityMapView(QGraphicsView):
         self._closed_item = None
         self._closed_key = None
         self._heat_item = None
+        self._overlays.clear()
         self.network = network
 
         min_x, min_y, max_x, max_y = network.bounds()
@@ -375,6 +417,49 @@ class CityMapView(QGraphicsView):
         item.setPos(min_x, -max_y)
         item.setZValue(1.5)
         self._heat_item = item
+
+    def set_points(
+        self,
+        name: str,
+        nodes: list[int],
+        color: str,
+        size: float,
+        z: float,
+        ring: str | None = None,
+    ) -> None:
+        """Show junctions as dots in a named overlay layer (replacing that layer)."""
+        self.clear_overlay(name)
+        if not nodes or self.network is None:
+            return
+        coords = self.network.nodes
+        points = [QPointF(coords[n].x, -coords[n].y) for n in nodes]
+        item = PointsItem(points, color, size, self.scene().sceneRect(), ring)
+        item.setZValue(z)
+        self.scene().addItem(item)
+        self._overlays[name] = item
+
+    def set_path(self, name: str, nodes: list[int], color: str, width: float, z: float) -> None:
+        """Show a route through the given junctions in a named overlay layer."""
+        self.clear_overlay(name)
+        if len(nodes) < 2 or self.network is None:
+            return
+        coords = self.network.nodes
+        path = QPainterPath(QPointF(coords[nodes[0]].x, -coords[nodes[0]].y))
+        for n in nodes[1:]:
+            path.lineTo(coords[n].x, -coords[n].y)
+        item = self.scene().addPath(path, _pen(color, width))
+        item.setZValue(z)
+        self._overlays[name] = item
+
+    def set_closed_roads(self, closed: frozenset[tuple[int, int]]) -> None:
+        """Draw closed roads (used by views that have no simulation frame)."""
+        self._draw_closed(closed)
+
+    def clear_overlay(self, name: str) -> None:
+        """Remove one overlay layer, if shown."""
+        item = self._overlays.pop(name, None)
+        if item is not None:
+            self.scene().removeItem(item)
 
     # -------------------------------------------------------------- interaction
     def set_mode(self, mode: str) -> None:
