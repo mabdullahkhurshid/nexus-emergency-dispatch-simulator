@@ -70,6 +70,9 @@ ALGORITHM_NOTES = {
 }
 
 STEPS_PER_TICK = {"Slow": 1, "Medium": 6, "Fast": 30, "Very fast": 150}
+# Cancel is checked between sizes, and the sorted list is O(n^2): 200,000 items took
+# minutes and made Cancel and closing the window hang (D-009). 20,000 takes ~3 s.
+E2_SIZES = (1_000, 5_000, 10_000, 20_000)
 
 
 class CancelledError(Exception):
@@ -489,9 +492,7 @@ class AlgorithmLab(QWidget):
                     sizes=(10, 20, 32, 45), pairs_per_size=8, extra=extra, progress=p
                 )
             ),
-            "e2": lambda p: benchmark.queue_experiment(
-                sizes=(1_000, 10_000, 50_000, 200_000), progress=p
-            ),
+            "e2": lambda p: benchmark.queue_experiment(sizes=E2_SIZES, progress=p),
             "e4": lambda p: benchmark.hungarian_experiment(progress=p),
         }
         self.start_job(key, jobs[key])

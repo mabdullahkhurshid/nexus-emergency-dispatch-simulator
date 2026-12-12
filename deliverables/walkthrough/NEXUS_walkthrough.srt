@@ -1,0 +1,171 @@
+1
+00:00:15,433 --> 00:00:26,633
+Open NEXUS by double-clicking NEXUS.exe in the dist\NEXUS folder. Nothing to install, no account, no internet needed. This is the Command Centre.
+
+2
+00:00:26,633 --> 00:00:35,633
+Scenario picks the kind of day to simulate: a normal day, a major incident, a shortage of units, and more.
+
+3
+00:00:35,633 --> 00:00:43,667
+City switches between a generated test city and the real road network of central Lahore. Let's use Lahore.
+
+4
+00:00:43,667 --> 00:00:55,133
+Dispatch is the rule that decides which unit to send: from V1, first come first served, up to V6, which also moves idle units to where calls cluster.
+
+5
+00:00:55,133 --> 00:01:02,133
+Speed sets how fast simulated time runs. We'll use ×64 so that things happen quickly.
+
+6
+00:01:02,133 --> 00:01:12,600
+These five figures update live: open incidents, free units, average response time, resolved incidents, and the response time for critical calls.
+
+7
+00:01:12,600 --> 00:01:22,633
+The map shows the city's roads. Squares are hospitals, fire stations and police stations; the legend in the corner explains every symbol.
+
+8
+00:01:22,633 --> 00:01:27,333
+Press Start, or the Space bar, to run the simulation.
+
+9
+00:01:27,333 --> 00:01:35,800
+Emergencies appear as diamonds coloured by severity. The unit sent to each one follows the blue route on the map.
+
+10
+00:01:35,800 --> 00:01:43,700
+The priority queue lists every open call, most urgent first, with its status and how long it has waited.
+
+11
+00:01:43,700 --> 00:01:50,100
+Units shows what every ambulance, fire engine and police car is doing right now.
+
+12
+00:01:50,100 --> 00:01:54,800
+Activity is a running log of everything that happens.
+
+13
+00:01:54,800 --> 00:01:57,700
+Press Pause at any time.
+
+14
+00:01:57,700 --> 00:02:03,967
+Click any incident in the queue, or on the map, to see why that unit was sent.
+
+15
+00:02:03,967 --> 00:02:12,367
+The explanation gives the unit's arrival time, the nearest alternative it beat, and the reason in plain English.
+
+16
+00:02:12,367 --> 00:02:20,533
+To report an emergency yourself, choose Report incident and click the spot on the map.
+
+17
+00:02:20,533 --> 00:02:27,667
+Choose the type and the severity, then press OK.
+
+18
+00:02:27,667 --> 00:02:33,933
+NEXUS sends units straight away, and the explanation shows which ones and why.
+
+19
+00:02:33,933 --> 00:02:45,367
+Roads can be closed too. Unit A-07 is on its way to a call; let's zoom in and close a road on its route.
+
+20
+00:02:45,367 --> 00:02:53,767
+The closed road turns red, and the unit re-routes around it immediately. The Activity log records the new route.
+
+21
+00:02:53,767 --> 00:03:03,867
+Undo and Redo, or Ctrl+Z and Ctrl+Y, reverse road closures and reported incidents. Undo now reopens the road.
+
+22
+00:03:03,867 --> 00:03:08,333
+Fit, or the F key, shows the whole city again.
+
+23
+00:03:08,333 --> 00:03:12,600
+Let's fast-forward one hour of simulated time.
+
+24
+00:03:12,600 --> 00:03:23,833
+Heat map shows where incidents have clustered so far: useful for deciding where units should wait.
+
+25
+00:03:23,833 --> 00:03:27,067
+The Replay tab rewinds a run.
+
+26
+00:03:27,067 --> 00:03:32,033
+Choose the current run or any saved run, then press Load.
+
+27
+00:03:32,033 --> 00:03:41,500
+Drag the slider to any moment. The map shows where every unit was, and the list on the right shows the decisions made up to then.
+
+28
+00:03:41,500 --> 00:03:47,267
+Each entry gives the time, the incident, the unit sent and the reason.
+
+29
+00:03:47,267 --> 00:03:52,300
+Analytics keeps a history of runs and compares strategies.
+
+30
+00:03:52,300 --> 00:03:57,333
+Save current run stores this run in the built-in database.
+
+31
+00:03:57,333 --> 00:04:04,867
+Saved runs are listed here. Select one to see its average response time for each type of incident.
+
+32
+00:04:04,867 --> 00:04:13,767
+Export report creates an after-action report as a web page you can share. Export CSV gives the incident table for Excel.
+
+33
+00:04:13,767 --> 00:04:21,800
+Compare V1–V6 runs every dispatch rule on exactly the same incidents, so the comparison is fair.
+
+34
+00:04:21,800 --> 00:04:27,900
+It runs in the background (shown sped up here), so the window stays usable.
+
+35
+00:04:27,900 --> 00:04:38,533
+Shorter bars are better. On this scenario V6 had the lowest average response, 7.3 min, against 8.9 min for V1.
+
+36
+00:04:38,533 --> 00:04:44,500
+The table gives the exact figures, including how much work each rule did.
+
+37
+00:04:44,500 --> 00:04:50,767
+The Algorithm Lab shows how NEXUS finds routes, on a private copy of the city.
+
+38
+00:04:50,767 --> 00:05:02,100
+Click two junctions to set a start and a goal, or press Random pair. Block road closes roads in this copy only.
+
+39
+00:05:02,100 --> 00:05:14,900
+Choose BFS, Dijkstra or A*, then press Play to watch the search spread one junction at a time. Dijkstra spreads evenly in every direction.
+
+40
+00:05:14,900 --> 00:05:26,900
+Dijkstra settled 1,347 junctions to find the fastest route, 26.9 min.
+
+41
+00:05:26,900 --> 00:05:36,767
+A* also uses the straight-line distance to the goal, so the search leans towards it.
+
+42
+00:05:36,767 --> 00:05:50,367
+Compare runs all three on the same trip. A* found the same 26.9 min route as Dijkstra while settling only 820 junctions instead of 1,347.
+
+43
+00:05:50,367 --> 00:05:57,567
+Benchmarks repeat the measured experiments behind the project report, on a background thread.

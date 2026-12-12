@@ -3,14 +3,14 @@
 import logging
 
 import pytest
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QDialog, QMessageBox
 
 from nexus import __main__ as app_main
 from nexus.analytics.metrics import live_kpis
 from nexus.domain.models import IncidentType, RequestStatus, Severity
 from nexus.errors import ValidationError
 from nexus.ui.controller import SimulationController
-from nexus.ui.main_window import MainWindow
+from nexus.ui.main_window import IncidentDialog, MainWindow
 
 
 @pytest.fixture
@@ -65,6 +65,25 @@ def test_gui05_manual_incident_appears_in_queue(window):
     window._refresh_panels()
     ids = window.centre.queue._ids
     assert any(i.startswith("INC-M") for i in ids)
+
+
+def test_gui05_report_incident_through_dialog(window, monkeypatch):
+    """Clicking the map and pressing OK in the dialog adds the chosen incident."""
+
+    def accept_fire_critical(dialog):
+        dialog.kind.setCurrentIndex(dialog.kind.findData(IncidentType.FIRE))
+        dialog.severity.setCurrentIndex(dialog.severity.findData(Severity.CRITICAL))
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(IncidentDialog, "exec", accept_fire_critical)
+    engine = window.controller.engine
+    before = set(engine.incidents)
+    window.centre.map.nodeClicked.emit(5)
+    added = [engine.incidents[i] for i in engine.incidents if i not in before]
+    assert len(added) == 1
+    assert added[0].type is IncidentType.FIRE
+    assert added[0].severity is Severity.CRITICAL
+    assert added[0].node == 5
 
 
 def test_gui06_selecting_incident_shows_explanation(window):
@@ -153,3 +172,31 @@ def test_err02_global_handler_logs_and_shows_message(tmp_path, monkeypatch, qtbo
         h.flush()
     assert "ZeroDivisionError" in log_file.read_text(encoding="utf-8")
     assert shown and "still running" in shown[0]
+
+
+def test_undo_button_says_what_it_undoes_and_why_not(window):
+    """Undo names the action it will reverse, and is off (with the reason) when it can't."""
+    c = window.controller
+    u, v = _a_road(c.engine)
+    c.toggle_road(u, v)
+    assert window.undo_button.isEnabled()
+    assert f"Close road {u}-{v}" in window.undo_button.toolTip()
+    c.undo()
+    assert f"Close road {u}-{v}" in window.redo_button.toolTip()
+    c.add_incident(5, IncidentType.MEDICAL, Severity.CRITICAL)  # a unit is sent at once
+    assert not window.undo_button.isEnabled()
+    assert "cannot be undone" in window.undo_button.toolTip()
+
+
+def test_undo_button_turns_off_once_a_unit_is_sent(window):
+    c = window.controller
+    for unit in c.engine.units.values():  # nobody free: the incident waits
+        unit.status = unit.status.ON_SCENE
+    c.add_incident(5, IncidentType.MEDICAL, Severity.LOW)
+    assert window.undo_button.isEnabled()
+    assert "INC-M" in window.undo_button.toolTip()
+    inc = next(i for i in c.engine.incidents.values() if i.id.startswith("INC-M"))
+    inc.requests[0].status = RequestStatus.ASSIGNED  # as if a unit has just been sent
+    c.frameReady.emit()
+    assert not window.undo_button.isEnabled()
+    assert "cannot be undone" in window.undo_button.toolTip()

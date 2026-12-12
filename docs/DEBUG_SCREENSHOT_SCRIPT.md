@@ -1,5 +1,7 @@
 # Debugger screenshots for Presentation 2 (about 30 minutes)
 
+> **Already in the deck:** Presentation 2 shows a real debugger session for D1, D2, D3 and D6, recorded with pdb on the same target and breakpoint (`python tools/capture_debug_session.py` writes `deliverables/figures/debug_D*.png`). If you save VS Code screenshots as described below and rebuild the deck (`node tools/decks/build_decks.js`), your screenshots replace them automatically.
+
 These screenshots must be taken by you, on your own machine, in VS Code. Each one shows a debugging feature the presentation talks about. Save them as `deliverables/screenshots/D1.png` to `D8.png`. Slide numbers refer to Presentation 2.
 
 **Setup (once)**

@@ -124,3 +124,34 @@ def test_real_benchmark_charts(lab, qtbot):
     lab.run_button.click()
     qtbot.waitUntil(lambda: bool(lab.last_rows), timeout=30000)
     assert all(row["same_total"] for row in lab.last_rows)
+
+
+def test_d009_e2_cancel_responds_within_seconds():
+    """D-009: Cancel is checked between sizes, so no single E2 size may run for long.
+
+    Cancel just before the largest size and time how long the job takes to stop.
+    """
+    import time
+
+    from nexus.analytics import benchmark
+    from nexus.ui.lab import E2_SIZES, CancelledError
+
+    asked: dict[str, float] = {}
+
+    def progress(done, total):
+        if "at" in asked:
+            raise CancelledError
+        if done == total - 1:
+            asked["at"] = time.perf_counter()
+
+    def job():
+        try:
+            benchmark.queue_experiment(sizes=E2_SIZES, progress=progress)
+        except CancelledError:
+            asked["stopped"] = time.perf_counter()
+
+    worker = threading.Thread(target=job, daemon=True)
+    worker.start()
+    worker.join(timeout=45)
+    assert "stopped" in asked, "the largest E2 size ran for over 45 s"
+    assert asked["stopped"] - asked["at"] < 20.0  # ~3 s normally; slack for slow PCs

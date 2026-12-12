@@ -14,7 +14,11 @@ from itertools import pairwise
 
 from nexus.algorithms import routing
 from nexus.dispatch.strategies import DispatchStrategy
-from nexus.domain.city_sources import generate_synthetic_city, load_city_json
+from nexus.domain.city_sources import (
+    generate_synthetic_city,
+    is_strongly_connected,
+    load_city_json,
+)
 from nexus.domain.models import Incident, IncidentType, RoadClass, Severity, StationType, Unit
 from nexus.domain.network import RoadNetwork
 from nexus.errors import ValidationError
@@ -147,12 +151,27 @@ def busiest_roads(network: RoadNetwork, hotspots: list[int], count: int) -> list
             path = routing.astar(network, station.node, spot).path
             for a, b in pairwise(path):
                 usage[(min(a, b), max(a, b))] += 1
+
+    def road_class(u: int, v: int) -> RoadClass:
+        # Real cities have one-way streets, so only one direction may exist (D-008).
+        return (network.road(u, v) if network.has_road(u, v) else network.road(v, u)).road_class
+
     preferred = [
-        road
-        for road, _ in usage.most_common()
-        if network.road(*road).road_class is not RoadClass.LOCAL
+        road for road, _ in usage.most_common() if road_class(*road) is not RoadClass.LOCAL
     ]
-    return (preferred or [r for r, _ in usage.most_common()])[:count]
+    # Skip a road if closing it (with those already chosen) would cut junctions off:
+    # on one-way streets that strands incidents no unit can reach (D-008).
+    trial = network.copy()
+    chosen: list[tuple[int, int]] = []
+    for u, v in preferred or [r for r, _ in usage.most_common()]:
+        if len(chosen) == count:
+            break
+        trial.close_road(u, v)
+        if is_strongly_connected(trial):
+            chosen.append((u, v))
+        else:
+            trial.reopen_road(u, v)
+    return chosen
 
 
 def _scripted(kind: str, network: RoadNetwork, rng: random.Random) -> list[IncidentSpec]:

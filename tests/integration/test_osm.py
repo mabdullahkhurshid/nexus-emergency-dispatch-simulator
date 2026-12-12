@@ -89,3 +89,17 @@ def test_osm05_full_scenario_on_lahore(key):
     assert engine.finished
     assert m.incidents > 20 and m.resolved == m.incidents and m.unreachable == 0
     assert 60 < m.mean_response < 30 * 60  # real-city response times are plausible
+
+
+@pytest.mark.parametrize("seed", [1, 7, 2026])
+def test_d008_closures_scenario_on_lahore(seed):
+    """D-008: Lahore has one-way streets; picking roads to close must not assume two-way."""
+    run = build_scenario("closures", "lahore", seed)
+    network = run.network
+    assert len(run.closures) == 6
+    for closure in run.closures:
+        assert network.has_road(closure.u, closure.v) or network.has_road(closure.v, closure.u)
+    engine = run.engine(make_strategy("v4"))
+    engine.run_to_completion()
+    m = summarize(engine)
+    assert engine.finished and m.resolved == m.incidents

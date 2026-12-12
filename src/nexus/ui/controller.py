@@ -154,17 +154,26 @@ class SimulationController(QObject):
         assert self.engine is not None
         self._push(AddIncidentCommand(self.engine, node, kind, severity))
 
-    def undo(self) -> None:
-        """Undo the last action, unless it can no longer be reversed (CMD-04)."""
+    def undo_status(self) -> tuple[bool, str]:
+        """Return ``(allowed, text)``: what Undo would reverse, or why it can't (CMD-04)."""
         index = self.undo_stack.index()
         if index == 0:
-            return
+            return False, ""
         command = self.undo_stack.command(index - 1)
         if isinstance(command, UndoableCommand):
             allowed, reason = command.can_undo()
             if not allowed:
-                self.message.emit("error", reason)
-                return
+                return False, reason
+        return True, self.undo_stack.undoText()
+
+    def undo(self) -> None:
+        """Undo the last action, unless it can no longer be reversed (CMD-04)."""
+        if self.undo_stack.index() == 0:
+            return
+        allowed, reason = self.undo_status()
+        if not allowed:
+            self.message.emit("error", reason)
+            return
         self.undo_stack.undo()
         self.frameReady.emit()
 

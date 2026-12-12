@@ -47,6 +47,7 @@ from nexus.ui.panels.command_panels import (
 from nexus.ui.replay import ReplayTab
 
 PANEL_REFRESH_EVERY = 4  # refresh tables every 4th tick (200 ms); the map every tick
+UNDO_TIP = "Undo the last road closure, or a reported incident no unit has been sent to (Ctrl+Z)"
 
 
 class IncidentDialog(QDialog):
@@ -249,7 +250,7 @@ class MainWindow(QMainWindow):
         self.play_button.setToolTip("Start / pause the simulation (Space)")
         self.reset_button = QPushButton("Reset")
         self.undo_button = QPushButton("Undo")
-        self.undo_button.setToolTip("Undo the last road closure or reported incident (Ctrl+Z)")
+        self.undo_button.setToolTip(UNDO_TIP)
         self.redo_button = QPushButton("Redo")
         self.redo_button.setToolTip("Redo (Ctrl+Y)")
         for button in (self.play_button, self.reset_button, self.undo_button, self.redo_button):
@@ -262,8 +263,6 @@ class MainWindow(QMainWindow):
         c.engineReset.connect(self._on_engine_reset)
         c.runStateChanged.connect(self._on_run_state)
         c.message.connect(self._on_message)
-        c.undo_stack.canUndoChanged.connect(self.undo_button.setEnabled)
-        c.undo_stack.canRedoChanged.connect(self.redo_button.setEnabled)
 
         self.play_button.clicked.connect(c.toggle)
         self.reset_button.clicked.connect(c.reset)
@@ -306,8 +305,7 @@ class MainWindow(QMainWindow):
             (QKeySequence(Qt.Key.Key_F), centre.map.fit),
         ):
             QShortcut(keys, self).activated.connect(action)
-        self.undo_button.setEnabled(False)
-        self.redo_button.setEnabled(False)
+        self._update_undo_buttons()
         self._on_run_state(False)
 
     # -------------------------------------------------------------- slots
@@ -353,6 +351,7 @@ class MainWindow(QMainWindow):
         assert engine is not None
         self.centre.map.show_frame(live_frame(engine))
         self.clock.setText(clock_text(engine.network.start_hour, engine.now))
+        self._update_undo_buttons()  # a unit may have just been sent to a reported incident
         self._tick_count += 1
         if not self.controller.running or self._tick_count % PANEL_REFRESH_EVERY == 0:
             self._refresh_panels()
@@ -376,6 +375,26 @@ class MainWindow(QMainWindow):
         nodes = engine.network.nodes
         points = [(nodes[i.node].x, nodes[i.node].y) for i in engine.incidents.values()]
         self.centre.map.set_heatmap(density_grid(points, engine.network.bounds()).tolist())
+
+    def _update_undo_buttons(self) -> None:
+        """Name the action Undo/Redo would reverse; turn Undo off, with the reason, if it can't.
+
+        A reported incident gets a unit at once when one is free, and a sent unit is not
+        called back, so Undo is often unavailable for incidents: the tooltip says why.
+        """
+        stack = self.controller.undo_stack
+        allowed, text = self.controller.undo_status()
+        self.undo_button.setEnabled(allowed)
+        if allowed:
+            self.undo_button.setToolTip(f"Undo: {text} (Ctrl+Z)")
+        elif text:
+            self.undo_button.setToolTip(text)
+        else:
+            self.undo_button.setToolTip(UNDO_TIP)
+        self.redo_button.setEnabled(stack.canRedo())
+        self.redo_button.setToolTip(
+            f"Redo: {stack.redoText()} (Ctrl+Y)" if stack.canRedo() else "Redo (Ctrl+Y)"
+        )
 
     def _on_run_state(self, running: bool) -> None:
         self.play_button.setText("Pause" if running else "Start")
@@ -404,9 +423,10 @@ class MainWindow(QMainWindow):
         assert engine is not None
         dialog = IncidentDialog(engine.network.sector_of(node), self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.controller.add_incident(
-                node, dialog.kind.currentData(), dialog.severity.currentData()
-            )
+            # Qt returns a StrEnum stored as item data as a plain str, so rebuild the enums.
+            kind = IncidentType(dialog.kind.currentData())
+            severity = Severity(dialog.severity.currentData())
+            self.controller.add_incident(node, kind, severity)
 
     def closeEvent(self, event):  # noqa: N802
         """Stop the simulation, the Lab animation and any benchmark thread (GUI-12)."""
